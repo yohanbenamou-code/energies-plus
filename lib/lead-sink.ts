@@ -216,10 +216,34 @@ export class ConsoleLeadSink implements LeadSink {
 /* -------------------------------------------------------------------------- */
 
 /** Vrai sur Vercel / Lambda : système de fichiers non persistant. */
-function isServerless(): boolean {
+export function isServerless(): boolean {
   return Boolean(
     process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY,
   );
+}
+
+/**
+ * Enregistre le lead dans tous les sinks configurés (ex. Supabase ET email).
+ * Réussit si au moins un sink a réussi ; échoue seulement si tous échouent.
+ */
+export class MultiLeadSink implements LeadSink {
+  readonly name: string;
+
+  constructor(private readonly sinks: LeadSink[]) {
+    this.name = sinks.map((s) => s.name).join("+");
+  }
+
+  async save(lead: Lead): Promise<void> {
+    const results = await Promise.allSettled(this.sinks.map((s) => s.save(lead)));
+    results.forEach((r, i) => {
+      if (r.status === "rejected") {
+        console.error(`[lead] échec du sink "${this.sinks[i].name}"`, r.reason);
+      }
+    });
+    if (results.every((r) => r.status === "rejected")) {
+      throw new Error("Tous les sinks ont échoué");
+    }
+  }
 }
 
 let cached: LeadSink | null = null;
@@ -231,10 +255,18 @@ export function getLeadSink(): LeadSink {
   const supabaseKey = process.env.SUPABASE_ANON_KEY;
   const resendKey = process.env.RESEND_API_KEY;
 
+  const sinks: LeadSink[] = [];
   if (supabaseUrl && supabaseKey) {
-    cached = new SupabaseLeadSink(supabaseUrl, supabaseKey);
-  } else if (resendKey) {
-    cached = new ResendLeadSink(resendKey);
+    sinks.push(new SupabaseLeadSink(supabaseUrl, supabaseKey));
+  }
+  if (resendKey) {
+    sinks.push(new ResendLeadSink(resendKey));
+  }
+
+  if (sinks.length === 1) {
+    cached = sinks[0];
+  } else if (sinks.length > 1) {
+    cached = new MultiLeadSink(sinks);
   } else if (isServerless()) {
     // Pas d'écriture fichier possible : on se contente du log structuré.
     cached = new ConsoleLeadSink();
@@ -243,6 +275,11 @@ export function getLeadSink(): LeadSink {
   }
 
   return cached;
+}
+
+/** Vrai si le lead sera réellement stocké/notifié (et non seulement journalisé). */
+export function isLeadDeliveryConfigured(): boolean {
+  return getLeadSink().name !== "console";
 }
 
 /** Nom du sink qui sera utilisé (diagnostic / logs). */

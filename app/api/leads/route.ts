@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { leadSchema, type Lead } from "@/types/lead";
-import { ConsoleLeadSink, getLeadSink, LocalFileLeadSink } from "@/lib/lead-sink";
+import {
+  ConsoleLeadSink,
+  getLeadSink,
+  isServerless,
+  LocalFileLeadSink,
+} from "@/lib/lead-sink";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,19 +64,36 @@ export async function POST(req: Request) {
     }),
   );
 
-  // Chaîne de repli : sink configuré -> fichier local (dev) -> console.
-  // Le lead complet est déjà journalisé ci-dessus, donc on ne renvoie jamais
-  // d'erreur à un visiteur qui a rempli le formulaire correctement.
+  // Chaîne de repli : sink(s) configuré(s) -> fichier local (dev) -> console.
+  // `delivered` n'est vrai que si le lead a réellement été stocké ou notifié :
+  // sinon on le dit au visiteur (il peut appeler / écrire sur WhatsApp) plutôt
+  // que de lui afficher un faux « demande envoyée ».
   const sink = getLeadSink();
-  try {
-    await sink.save(lead);
-  } catch (error) {
-    console.error(`[lead] échec du sink "${sink.name}"`, error);
+  let delivered = sink.name !== "console";
+  if (delivered) {
+    try {
+      await sink.save(lead);
+    } catch (error) {
+      console.error(`[lead] échec du sink "${sink.name}"`, error);
+      delivered = false;
+    }
+  }
+
+  if (!delivered && !isServerless()) {
     try {
       await new LocalFileLeadSink().save(lead);
+      delivered = true; // dev local uniquement : le fichier est écrit
     } catch {
       await new ConsoleLeadSink().save(lead);
     }
+  }
+
+  if (!delivered) {
+    await new ConsoleLeadSink().save(lead);
+    return NextResponse.json(
+      { ok: false, error: "delivery", id: lead.id },
+      { status: 503 },
+    );
   }
 
   return NextResponse.json({ ok: true, id: lead.id });

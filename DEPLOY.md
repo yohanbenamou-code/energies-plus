@@ -30,7 +30,8 @@ Framework détecté : Next.js. Aucune config supplémentaire.
 |---|---|
 | `NEXT_PUBLIC_SITE_URL` | `https://www.energies-plus.fr` |
 
-**Capture des leads** — indispensable en prod, choisir **UNE** option :
+**Capture des leads** — indispensable en prod. Les deux options se cumulent
+(email + base) ; au minimum **Resend** pour recevoir chaque lead par email :
 
 - **Resend** (email) : `RESEND_API_KEY`, `LEAD_NOTIFICATION_EMAIL=contact@energies-plus.fr`,
   `LEAD_NOTIFICATION_FROM=Energie+ <leads@energies-plus.fr>`
@@ -39,8 +40,10 @@ Framework détecté : Next.js. Aucune config supplémentaire.
   (+ créer la table `leads` — SQL dans `README.md`).
 
 > ⚠️ Sans Resend ni Supabase, le système de fichiers de Vercel n'étant pas
-> persistant, les leads ne sont **que** dans les logs Vercel. Configurez l'un
-> des deux avant d'envoyer du trafic.
+> persistant, les leads ne sont **que** dans les logs Vercel. Dans ce cas
+> `/api/leads` répond 503 et le formulaire affiche un message d'erreur
+> (téléphone + WhatsApp) au lieu d'un faux « demande envoyée ».
+> Configurez l'un des deux avant d'envoyer du trafic.
 
 **Tracking** (optionnel) : `NEXT_PUBLIC_GTM_ID`, `NEXT_PUBLIC_META_PIXEL_ID`,
 `NEXT_PUBLIC_GADS_CONVERSION_ID`, `NEXT_PUBLIC_GADS_CONVERSION_LABEL`.

@@ -85,18 +85,22 @@ officielle, sans arrondi.
 ## Gestion des leads (`LeadSink`)
 
 `lib/lead-sink.ts` expose une interface `LeadSink { save(lead): Promise<void> }`.
-Le sink actif est choisi automatiquement selon les variables d'environnement
-présentes :
+Les sinks sont choisis automatiquement selon les variables d'environnement
+présentes. Supabase et Resend se **cumulent** (`MultiLeadSink`) : le lead est
+stocké en base et notifié par email, et la requête réussit si au moins un des
+deux fonctionne.
 
-| Priorité | Sink | Condition d'activation |
-|---|---|---|
-| 1 | `SupabaseLeadSink` | `SUPABASE_URL` **et** `SUPABASE_ANON_KEY` définis |
-| 2 | `ResendLeadSink` | `RESEND_API_KEY` défini |
-| 3 | `LocalFileLeadSink` | aucun des précédents — écrit dans `.data/leads.json` (gitignored) |
+| Sink | Condition d'activation |
+|---|---|
+| `SupabaseLeadSink` | `SUPABASE_URL` **et** `SUPABASE_ANON_KEY` définis |
+| `ResendLeadSink` | `RESEND_API_KEY` défini |
+| `LocalFileLeadSink` | aucun des précédents, hors Vercel — écrit dans `.data/leads.json` (gitignored) |
+| `ConsoleLeadSink` | aucun des précédents, sur Vercel — `/api/leads` répond 503 |
 
-Quel que soit le sink, chaque lead est aussi journalisé (`console.info`), et en
-cas d'échec du sink principal une écriture de secours dans `.data/leads.json`
-garantit qu'aucun lead n'est perdu.
+Quel que soit le sink, chaque lead est aussi journalisé (`console.info`). En
+local, une écriture de secours dans `.data/leads.json` évite toute perte ; sur
+Vercel, si aucun sink n'a abouti, l'API répond 503 pour que le visiteur soit
+invité à appeler plutôt que de croire sa demande enregistrée.
 
 ### Table Supabase attendue
 

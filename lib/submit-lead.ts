@@ -66,7 +66,7 @@ export async function submitLead(
         error:
           res.status === 422
             ? "Certains champs sont invalides. Merci de vérifier votre saisie."
-            : "Une erreur est survenue. Merci de réessayer ou de nous appeler.",
+            : "Votre demande n'a pas pu être enregistrée. Merci de réessayer, de nous appeler au 07 68 96 15 73 ou de nous écrire sur WhatsApp.",
       };
     }
 
